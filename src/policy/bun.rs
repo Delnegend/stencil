@@ -9,12 +9,12 @@ use crate::git::TrackedFiles;
 use crate::report::Reporter;
 
 /// Seven days in seconds.
-pub const BUN_MINIMUM_RELEASE_AGE: i64 = 604_800;
+pub const BUN_RELEASE_AGE: i64 = 604_800;
 
-/// Default Bun configuration with a two-week minimum release age.
+/// Default Bun configuration with a seven-day release age.
 pub const DEFAULT_BUNFIG_TOML: &str = "\
 [install]
-minimumReleaseAge = 1209600
+minimumReleaseAge = 604800
 ";
 
 /// Returns the tracked Bun lockfiles.
@@ -71,7 +71,7 @@ pub fn check_bun(tracked: &TrackedFiles, reporter: &mut Reporter) {
         let age_item = install.and_then(|i| i.get("minimumReleaseAge"));
         let age_ok = age_item
             .and_then(Item::as_integer)
-            .is_some_and(|val| val >= BUN_MINIMUM_RELEASE_AGE);
+            .is_some_and(|val| val == BUN_RELEASE_AGE);
         if !age_ok {
             let actual = age_item.map_or_else(
                 || "<missing>".to_string(),
@@ -81,7 +81,7 @@ pub fn check_bun(tracked: &TrackedFiles, reporter: &mut Reporter) {
                 "config-policy",
                 Some(&path),
                 &format!(
-                    "install.minimumReleaseAge: actual {actual}; expected integer >= {BUN_MINIMUM_RELEASE_AGE} seconds"
+                    "install.minimumReleaseAge: actual {actual}; expected integer {BUN_RELEASE_AGE} seconds (7 days)"
                 ),
             );
         }
@@ -147,7 +147,7 @@ pub fn sync_bun(root: &Path, tracked: &TrackedFiles) -> Result<Vec<String>, Stri
             .get("install")
             .and_then(|i| i.get("minimumReleaseAge"))
             .and_then(Item::as_integer)
-            .is_some_and(|val| val >= BUN_MINIMUM_RELEASE_AGE);
+            .is_some_and(|val| val == BUN_RELEASE_AGE);
         if !age_ok {
             if doc.get("install").is_none() {
                 doc.insert("install", Item::Table(Table::new()));
@@ -156,9 +156,9 @@ pub fn sync_bun(root: &Path, tracked: &TrackedFiles) -> Result<Vec<String>, Stri
                 .get_mut("install")
                 .ok_or_else(|| format!("failed to create install table in '{}'", path.display()))?;
             if let Some(table) = install.as_table_mut() {
-                table.insert("minimumReleaseAge", toml_edit::value(1_209_600));
+                table.insert("minimumReleaseAge", toml_edit::value(BUN_RELEASE_AGE));
             } else if let Some(table) = install.as_inline_table_mut() {
-                table.insert("minimumReleaseAge", toml_edit::Value::from(1_209_600));
+                table.insert("minimumReleaseAge", toml_edit::Value::from(BUN_RELEASE_AGE));
             } else {
                 return Err(format!(
                     "'{}' has a non-table install value",

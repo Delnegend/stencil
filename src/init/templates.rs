@@ -402,7 +402,7 @@ quick_start: |
 highlights:
   - "**Static binary**: Compiled with thin LTO and stripped symbols for fast startup."
   - "**Strict quality gates**: Enforces pedantic and nursery Clippy lints with zero panics."
-  - "**Supply-chain quarantine**: Enforces a 14-day minimum publish age on crate updates."
+  - "**Supply-chain quarantine**: Enforces a 7-day publish age on crate updates."
 
 documentation:
   architecture: "Module layout and core design invariants."
@@ -434,7 +434,7 @@ pub fn docs_architecture(name: &str, workspace: bool) -> String {
 ## Layout
 
 {layout}
-- `clippy.toml` and `.cargo/config.toml`: Shared lint exceptions for tests and 14-day crate quarantine settings.
+- `clippy.toml` and `.cargo/config.toml`: Shared lint exceptions for tests and 7-day crate quarantine settings.
 - `.justfile`: Local verification and version management recipes.
 "
     )

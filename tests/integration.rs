@@ -718,15 +718,7 @@ fn quarantine_age_boundaries_and_sync_preservation() {
     assert!(run_stencil(tmp.path(), &["sync"]).status.success());
     git(tmp.path(), &["add", "-A"]);
 
-    for age in [
-        "7 days",
-        "14 days",
-        "1 week",
-        "2 weeks",
-        "168 hours",
-        "1 month",
-        "604800 seconds",
-    ] {
+    for age in ["7 days", "1 week", "168 hours", "604800 seconds"] {
         let cargo = format!(
             "[registry]\nglobal-min-publish-age = \"{age}\"\n[resolver]\nincompatible-publish-age = \"deny\"\n"
         );
@@ -753,7 +745,17 @@ fn quarantine_age_boundaries_and_sync_preservation() {
         );
     }
 
-    for age in ["6 days", "7d", "168hours", "-7 days", "7 days extra"] {
+    for age in [
+        "6 days",
+        "8 days",
+        "14 days",
+        "2 weeks",
+        "1 month",
+        "7d",
+        "168hours",
+        "-7 days",
+        "7 days extra",
+    ] {
         write_file(
             tmp.path(),
             ".cargo/config.toml",
@@ -771,10 +773,10 @@ fn quarantine_age_boundaries_and_sync_preservation() {
         assert!(
             std::fs::read_to_string(tmp.path().join(".cargo/config.toml"))
                 .unwrap()
-                .contains("14 days")
+                .contains("\"7 days\"")
         );
     }
-    for age in ["604799", "true", "\"604800\""] {
+    for age in ["604799", "604801", "1209600", "true", "\"604800\""] {
         write_file(
             tmp.path(),
             "bunfig.toml",
@@ -790,7 +792,7 @@ fn quarantine_age_boundaries_and_sync_preservation() {
         assert!(
             std::fs::read_to_string(tmp.path().join("bunfig.toml"))
                 .unwrap()
-                .contains("1209600")
+                .contains("minimumReleaseAge = 604800")
         );
     }
 }

@@ -43,7 +43,7 @@ allow-indexing-slicing-in-tests = true
 pub const DEFAULT_CARGO_CONFIG_TOML: &str = "\
 [registry]
 # Enforced by Cargo 1.100 and later; the update workflow checks support first.
-global-min-publish-age = \"14 days\"
+global-min-publish-age = \"7 days\"
 
 [resolver]
 incompatible-publish-age = \"deny\"
@@ -232,7 +232,7 @@ fn check_clippy_toml(root: &Path, tracked: &TrackedFiles, reporter: &mut Reporte
 }
 
 /// Returns whether a Cargo publish-age value meets the required minimum.
-fn cargo_age_is_valid(value: &str) -> bool {
+fn cargo_age_is_seven_days(value: &str) -> bool {
     let mut parts = value.split_whitespace();
     let (Some(amount), Some(unit), None) = (parts.next(), parts.next(), parts.next()) else {
         return false;
@@ -253,7 +253,7 @@ fn cargo_age_is_valid(value: &str) -> bool {
         n.saturating_mul(10)
             .saturating_add(u64::from(byte.saturating_sub(b'0')))
     });
-    amount.saturating_mul(seconds) >= 604_800
+    amount.saturating_mul(seconds) == 604_800
 }
 
 /// Reports violations in the root Cargo configuration.
@@ -286,7 +286,10 @@ fn check_cargo_config_toml(root: &Path, tracked: &TrackedFiles, reporter: &mut R
     let age = doc
         .get("registry")
         .and_then(|t| t.get("global-min-publish-age"));
-    if !age.and_then(Item::as_str).is_some_and(cargo_age_is_valid) {
+    if !age
+        .and_then(Item::as_str)
+        .is_some_and(cargo_age_is_seven_days)
+    {
         let actual = age.map_or_else(
             || "<missing>".to_string(),
             |v| v.to_string().trim().to_string(),
@@ -295,7 +298,7 @@ fn check_cargo_config_toml(root: &Path, tracked: &TrackedFiles, reporter: &mut R
             "config-policy",
             Some(&path),
             &format!(
-                "registry.global-min-publish-age: actual {actual}; expected duration >= \"7 days\""
+                "registry.global-min-publish-age: actual {actual}; expected a duration of exactly \"7 days\" (168 hours)"
             ),
         );
     }
@@ -391,10 +394,10 @@ fn sync_cargo_config_toml(root: &Path) -> Result<bool, String> {
         .get("registry")
         .and_then(|t| t.get("global-min-publish-age"))
         .and_then(Item::as_str)
-        .is_some_and(cargo_age_is_valid)
+        .is_some_and(cargo_age_is_seven_days)
     {
         let reg = ensure_table(doc.as_table_mut(), "registry")?;
-        reg.insert("global-min-publish-age", toml_edit::value("14 days"));
+        reg.insert("global-min-publish-age", toml_edit::value("7 days"));
     }
 
     if doc
@@ -1077,7 +1080,7 @@ fn config_conflicts(root: &Path, tracked: &TrackedFiles) -> Vec<PathBuf> {
                 let resolver = doc
                     .get("resolver")
                     .and_then(|t| t.get("incompatible-publish-age"));
-                age.is_some_and(|v| !v.as_str().is_some_and(cargo_age_is_valid))
+                age.is_some_and(|v| !v.as_str().is_some_and(cargo_age_is_seven_days))
                     || resolver.is_some_and(|v| v.as_str() != Some("deny"))
             } else {
                 CLIPPY_TEST_FLAGS
