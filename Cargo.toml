@@ -1,6 +1,6 @@
 [package]
 name = "stencil"
-version = "1.4.0"
+version = "1.5.0"
 edition = "2024"
 description = "Opinionated CLI and GitHub Action for repo facades, Rust/Bun config sync, policy checks, and Rust scaffolding."
 license = "MIT OR Apache-2.0"
