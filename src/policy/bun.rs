@@ -3,9 +3,10 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-use toml_edit::{DocumentMut, Item, Table};
+use toml_edit::{DocumentMut, Item, Table, Value};
 
 use crate::git::TrackedFiles;
+use crate::policy::rust::set_value;
 use crate::report::Reporter;
 
 /// Seven days in seconds.
@@ -156,9 +157,9 @@ pub fn sync_bun(root: &Path, tracked: &TrackedFiles) -> Result<Vec<String>, Stri
                 .get_mut("install")
                 .ok_or_else(|| format!("failed to create install table in '{}'", path.display()))?;
             if let Some(table) = install.as_table_mut() {
-                table.insert("minimumReleaseAge", toml_edit::value(BUN_RELEASE_AGE));
+                set_value(table, "minimumReleaseAge", Value::from(BUN_RELEASE_AGE));
             } else if let Some(table) = install.as_inline_table_mut() {
-                table.insert("minimumReleaseAge", toml_edit::Value::from(BUN_RELEASE_AGE));
+                table.insert("minimumReleaseAge", Value::from(BUN_RELEASE_AGE));
             } else {
                 return Err(format!(
                     "'{}' has a non-table install value",

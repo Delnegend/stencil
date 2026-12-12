@@ -312,6 +312,21 @@ fn check_cargo_config_toml(root: &Path, tracked: &TrackedFiles, reporter: &mut R
     );
 }
 
+/// Sets a key in a table, keeping the comments around an existing entry.
+///
+/// `Table::insert` replaces the key and its leading comment, so an existing entry
+/// is overwritten in place instead.
+pub(super) fn set_value(table: &mut Table, key: &str, mut new: Value) {
+    if let Some(item) = table.get_mut(key) {
+        if let Some(old) = item.as_value() {
+            *new.decor_mut() = old.decor().clone();
+        }
+        *item = Item::Value(new);
+    } else {
+        table.insert(key, Item::Value(new));
+    }
+}
+
 /// Checks a string value in a named TOML section.
 fn check_nested_str(
     doc: &DocumentMut,
@@ -397,7 +412,7 @@ fn sync_cargo_config_toml(root: &Path) -> Result<bool, String> {
         .is_some_and(cargo_age_is_seven_days)
     {
         let reg = ensure_table(doc.as_table_mut(), "registry")?;
-        reg.insert("global-min-publish-age", toml_edit::value("7 days"));
+        set_value(reg, "global-min-publish-age", Value::from("7 days"));
     }
 
     if doc
@@ -407,7 +422,7 @@ fn sync_cargo_config_toml(root: &Path) -> Result<bool, String> {
         != Some("deny")
     {
         let res = ensure_table(doc.as_table_mut(), "resolver")?;
-        res.insert("incompatible-publish-age", toml_edit::value("deny"));
+        set_value(res, "incompatible-publish-age", Value::from("deny"));
     }
 
     let updated = doc.to_string();

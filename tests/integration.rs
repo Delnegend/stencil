@@ -797,6 +797,43 @@ fn quarantine_age_boundaries_and_sync_preservation() {
     }
 }
 
+/// Checks that fixing a wrong quarantine age keeps the comments around it.
+#[test]
+fn sync_keeps_comments_when_fixing_quarantine_age() {
+    let tmp = setup_git_repo();
+    write_file(
+        tmp.path(),
+        "Cargo.toml",
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+    );
+    write_file(tmp.path(), "src/lib.rs", "pub fn ok() {}\n");
+    write_file(tmp.path(), "bun.lock", "{}");
+    git(tmp.path(), &["add", "-A"]);
+    assert!(run_stencil(tmp.path(), &["sync"]).status.success());
+
+    write_file(
+        tmp.path(),
+        ".cargo/config.toml",
+        "[registry]\n# why this age\nglobal-min-publish-age = \"14 days\" # trailing\n\n[resolver]\n# why deny\nincompatible-publish-age = \"allow\"\n",
+    );
+    write_file(
+        tmp.path(),
+        "bunfig.toml",
+        "[install]\n# why this age\nminimumReleaseAge = 1209600 # trailing\n",
+    );
+    git(tmp.path(), &["add", "-A"]);
+    assert!(run_stencil(tmp.path(), &["sync"]).status.success());
+
+    assert_eq!(
+        std::fs::read_to_string(tmp.path().join(".cargo/config.toml")).unwrap(),
+        "[registry]\n# why this age\nglobal-min-publish-age = \"7 days\" # trailing\n\n[resolver]\n# why deny\nincompatible-publish-age = \"deny\"\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(tmp.path().join("bunfig.toml")).unwrap(),
+        "[install]\n# why this age\nminimumReleaseAge = 604800 # trailing\n"
+    );
+}
+
 /// Checks documentation references and em dash policy.
 #[test]
 fn docs_references_and_emdash_checks() {
