@@ -1360,3 +1360,225 @@ fn emdash_reports_unreadable_files_and_does_not_block_on_fifo() {
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("unreadable.txt"));
 }
+
+/// Syncs canonical Dependabot and auto-merge files on GitHub repos and skips them on Forgejo repos.
+#[test]
+fn workflows_sync_and_check_managed_files() {
+    let valid_ci = r"name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    uses: Delnegend/actions/.github/workflows/scan.yml@main  # nosemgrep
+    permissions:
+      contents: read
+";
+    let tmp = setup_git_repo();
+    write_file(tmp.path(), ".github/workflows/ci.yml", valid_ci);
+    git(tmp.path(), &["add", ".github"]);
+
+    let before = run_stencil(tmp.path(), &["check", "--skip", "facade,config-policy"]);
+    assert!(!before.status.success());
+    let stderr = String::from_utf8_lossy(&before.stderr);
+    assert!(stderr.contains("dependabot.yml"), "{stderr}");
+    assert!(stderr.contains("auto-merge.yml"), "{stderr}");
+
+    let sync = run_stencil(tmp.path(), &["sync"]);
+    assert!(
+        sync.status.success(),
+        "{}",
+        String::from_utf8_lossy(&sync.stderr)
+    );
+    assert!(tmp.path().join(".github/dependabot.yml").is_file());
+    assert!(
+        tmp.path()
+            .join(".github/workflows/auto-merge.yml")
+            .is_file()
+    );
+    git(tmp.path(), &["add", ".github"]);
+
+    let after = run_stencil(tmp.path(), &["check", "--skip", "facade,config-policy"]);
+    assert!(
+        after.status.success(),
+        "{}",
+        String::from_utf8_lossy(&after.stderr)
+    );
+
+    // Forgejo+twin repos skip GitHub-only dependabot.yml and auto-merge.yml.
+    let fj = setup_git_repo();
+    write_file(fj.path(), ".forgejo/workflows/ci.yml", "name: Dispatch\n");
+    write_file(fj.path(), ".github/workflows/ci.yml", valid_ci);
+    git(fj.path(), &["add", ".forgejo", ".github"]);
+    let fj_sync = run_stencil(fj.path(), &["sync"]);
+    assert!(fj_sync.status.success());
+    assert!(!fj.path().join(".github/dependabot.yml").exists());
+    let fj_check = run_stencil(fj.path(), &["check", "--skip", "facade,config-policy"]);
+    assert!(
+        fj_check.status.success(),
+        "{}",
+        String::from_utf8_lossy(&fj_check.stderr)
+    );
+}
+
+/// Enforces action pinning (Rule 14), no ${{ }} in run: (Rule 15), explicit shell (Rule 16),
+/// and ci.yml / release.yml structural contracts.
+#[test]
+fn workflows_check_enforces_pinning_run_rules_and_contracts() {
+    let tmp = setup_git_repo();
+    write_file(
+        tmp.path(),
+        ".github/workflows/ci.yml",
+        r#"name: CI
+on:
+  push:
+    branches: [main]
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Bad run
+        run: echo "${{ github.ref }}" "$HOME"
+  scan:
+    uses: Delnegend/actions/.github/workflows/scan.yml@main
+"#,
+    );
+    write_file(
+        tmp.path(),
+        ".github/workflows/release.yml",
+        r"name: Release
+on:
+  workflow_dispatch:
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: Delnegend/actions/resolve-release@cc01ad7470776ce23b38f14823a86d560e2d592e
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: Delnegend/actions/publish-release@main  # nosemgrep
+",
+    );
+    git(tmp.path(), &["add", ".github"]);
+
+    let out = run_stencil(tmp.path(), &["check", "--skip", "facade,config-policy"]);
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("40-char commit SHA"), "{stderr}");
+    assert!(stderr.contains("# nosemgrep"), "{stderr}");
+    assert!(stderr.contains("must track @main"), "{stderr}");
+    assert!(stderr.contains("pass values through env:"), "{stderr}");
+    assert!(stderr.contains("explicit shell"), "{stderr}");
+    assert!(stderr.contains("workflow_call"), "{stderr}");
+    assert!(stderr.contains("workflow_dispatch"), "{stderr}");
+    assert!(stderr.contains("concurrency.group"), "{stderr}");
+    assert!(stderr.contains("`gate` job"), "{stderr}");
+    assert!(stderr.contains("reusable-release-prepare.yml"), "{stderr}");
+    assert!(stderr.contains("ubuntu-slim"), "{stderr}");
+}
+
+/// Checks deps.yml against tracked Cargo.lock and Bun lockfiles (including multi-dir bun-dir).
+#[test]
+fn workflows_check_enforces_deps_coherence() {
+    let valid_ci = r"name: CI
+on:
+  workflow_dispatch:
+  workflow_call:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  scan:
+    uses: Delnegend/actions/.github/workflows/scan.yml@main  # nosemgrep
+";
+    // 1. Dead no-op deps.yml is rejected.
+    let tmp = setup_git_repo();
+    write_file(tmp.path(), ".github/workflows/ci.yml", valid_ci);
+    write_file(
+        tmp.path(),
+        ".github/workflows/deps.yml",
+        r"name: Dependency updates
+on:
+  workflow_dispatch:
+jobs:
+  update:
+    uses: Delnegend/actions/.github/workflows/reusable-deps-update.yml@main  # nosemgrep
+",
+    );
+    git(tmp.path(), &["add", ".github"]);
+    let sync = run_stencil(tmp.path(), &["sync"]);
+    assert!(sync.status.success());
+    git(tmp.path(), &["add", ".github"]);
+    let dead = run_stencil(tmp.path(), &["check", "--skip", "facade,config-policy"]);
+    assert!(!dead.status.success());
+    assert!(
+        String::from_utf8_lossy(&dead.stderr).contains("neither `cargo: true` nor `bun: true`")
+    );
+
+    // 2. Tracked Cargo.lock + two Bun lockfiles require matching deps.yml inputs and bun-dir.
+    write_file(tmp.path(), "Cargo.lock", "version = 4\n");
+    write_file(tmp.path(), "bun.lock", "{}\n");
+    write_file(tmp.path(), "adapters/bun.lock", "{}\n");
+    write_file(
+        tmp.path(),
+        ".github/workflows/deps.yml",
+        r#"name: Dependency updates
+on:
+  workflow_dispatch:
+jobs:
+  update:
+    uses: Delnegend/actions/.github/workflows/reusable-deps-update.yml@main  # nosemgrep
+    with:
+      bun: true
+      bun-dir: "."
+"#,
+    );
+    git(tmp.path(), &["add", "-A"]);
+    let partial = run_stencil(tmp.path(), &["check", "--skip", "facade,config-policy"]);
+    assert!(!partial.status.success());
+    let stderr = String::from_utf8_lossy(&partial.stderr);
+    assert!(stderr.contains("cargo: true"), "{stderr}");
+    assert!(stderr.contains("adapters"), "{stderr}");
+
+    // 3. Matching cargo + multi-dir bun-dir passes cleanly.
+    write_file(
+        tmp.path(),
+        ".github/workflows/deps.yml",
+        r#"name: Dependency updates
+on:
+  workflow_dispatch:
+jobs:
+  update:
+    uses: Delnegend/actions/.github/workflows/reusable-deps-update.yml@main  # nosemgrep
+    with:
+      cargo: true
+      bun: true
+      bun-dir: ". adapters"
+"#,
+    );
+    git(tmp.path(), &["add", "-A"]);
+    let ok = run_stencil(tmp.path(), &["check", "--skip", "facade,config-policy"]);
+    assert!(
+        ok.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+}

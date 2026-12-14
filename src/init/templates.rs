@@ -1,6 +1,7 @@
 //! Templates for generated Rust projects and their supporting files.
 
 use crate::policy::rust::{DEFAULT_CARGO_CONFIG_TOML, DEFAULT_CLIPPY_TOML};
+use crate::policy::workflows::{DEFAULT_AUTO_MERGE_YML, DEFAULT_DEPENDABOT_YML};
 
 /// Generates the initial lockfile for a project without dependencies.
 #[must_use]
@@ -141,6 +142,18 @@ pub const fn cargo_config_toml() -> &'static str {
     DEFAULT_CARGO_CONFIG_TOML
 }
 
+/// Returns the default Dependabot configuration.
+#[must_use]
+pub const fn dependabot_yml() -> &'static str {
+    DEFAULT_DEPENDABOT_YML
+}
+
+/// Returns the default auto-merge workflow.
+#[must_use]
+pub const fn auto_merge_yml() -> &'static str {
+    DEFAULT_AUTO_MERGE_YML
+}
+
 /// Generates task recipes for a standalone crate or workspace.
 #[must_use]
 pub fn justfile(workspace: bool) -> String {
@@ -193,17 +206,10 @@ permissions:
 
 jobs:
   check:
-    name: Check (just check)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
-        with:
-          components: clippy, rustfmt
-      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
-      - name: Run verification
-        shell: bash
-        run: just check
+    name: Check
+    uses: Delnegend/actions/.github/workflows/reusable-rust-ci.yml@main  # nosemgrep
+    permissions:
+      contents: read
 
   scan:
     name: Scan
@@ -234,23 +240,6 @@ jobs:
     uses: Delnegend/actions/.github/workflows/reusable-deps-update.yml@main  # nosemgrep
     with:
       cargo: true
-";
-
-/// Workflow that automatically merges eligible dependency updates.
-pub const WORKFLOW_AUTO_MERGE: &str = r"name: Auto-merge dependencies
-
-on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-
-permissions:
-  contents: write
-  pull-requests: write
-
-jobs:
-  automerge:
-    uses: Delnegend/actions/.github/workflows/reusable-auto-merge.yml@main  # nosemgrep
 ";
 
 /// Release workflow template with a placeholder for the project name.
@@ -284,43 +273,13 @@ jobs:
   prepare:
     name: Prepare (bump, tag, push)
     needs: gate
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    outputs:
-      ref: ${{ steps.resolve.outputs.ref }}
-      version: ${{ steps.resolve.outputs.version }}
-      publish: ${{ steps.resolve.outputs.publish }}
-      skip: ${{ steps.resolve.outputs.skip }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          token: ${{ github.token }}
-          persist-credentials: true
-          fetch-depth: 0
-
-      - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
-      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
-
-      - name: Calculate Next SemVer
-        id: semver
-        uses: ietf-tools/semver-action@46feaa27e7375da0e3d602721e9fb9573598b880 # v1
-        with:
-          token: ${{ github.token }}
-          fallbackTag: v0.0.0
-          noNewCommitBehavior: silent
-          noVersionBumpBehavior: patch
-
-      - name: Bump, tag, and push
-        id: resolve
-        uses: Delnegend/actions/resolve-release@main  # nosemgrep
-        with:
-          ref: ${{ inputs.ref }}
-          dry-run: ${{ inputs.dry-run }}
-          gate-sha: ${{ github.sha }}
-          semver-bump: ${{ steps.semver.outputs.bump }}
-          semver-current: ${{ steps.semver.outputs.current }}
-          semver-next: ${{ steps.semver.outputs.next }}
-          semver-next-strict: ${{ steps.semver.outputs.nextStrict }}
+    uses: Delnegend/actions/.github/workflows/reusable-release-prepare.yml@main  # nosemgrep
+    permissions:
+      contents: write
+    with:
+      ref: ${{ inputs.ref }}
+      dry-run: ${{ inputs.dry-run }}
+      rust: stable
 
   build:
     name: Build Linux x86_64 binary
@@ -359,7 +318,7 @@ jobs:
     name: Publish Consolidated Release
     needs: [prepare, build]
     if: needs.prepare.outputs.skip != 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - name: Publish Consolidated Release
         uses: Delnegend/actions/publish-release@main  # nosemgrep

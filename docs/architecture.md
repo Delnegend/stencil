@@ -8,6 +8,7 @@
 2. **Policy Engine (`src/policy/`)**:
    - **Rust (`rust.rs`)**: Enforces an exact seven-day publish quarantine and syncs `clippy.toml`, `.cargo/config.toml`, `[profile.release]`, and strict `[lints.clippy]` / `[workspace.lints.clippy]` across single-crate and workspace repos using `cargo metadata --offline` and `toml_edit`. Sync writes 7 days.
    - **Bun (`bun.rs`)**: Enforces `bunfig.toml` `[install].minimumReleaseAge = 604800` beside every tracked `bun.lock` or `bun.lockb`. Sync writes the same value.
+   - **Workflows (`workflows.rs`)**: Syncs canonical `.github/dependabot.yml` and `.github/workflows/auto-merge.yml` for GitHub-hosted repositories, and checks action pinning (Rule 14), no `${{ }}` in `run:` blocks (Rule 15), explicit `shell:` when `$VAR` is used (Rule 16), `ci.yml`/`release.yml` contracts, and `deps.yml` lockfile coherence.
    - **Docs references (`docs.rs`)**: Ensures every `docs/**/*.md` file is linked from `README.md`.
    - **Em dashes (`emdash.rs`)**: Rejects `U+2014` in tracked text files.
    - **YAML filenames (`yaml.rs`)**: Requires `.yml` and `compose.yml` instead of `.yaml` or `docker-compose.yml`. Sync renames files without overwriting existing files, but does not update references. Stage renames in Git before checking again.

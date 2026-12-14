@@ -111,6 +111,7 @@ fn run_sync(args: &SyncArgs) -> Result<bool, String> {
         }
         actions.extend(policy::rust::sync_rust(&root, &tracked)?);
         actions.extend(policy::bun::sync_bun(&root, &tracked)?);
+        actions.extend(policy::workflows::sync_workflows(&root, &tracked)?);
     }
 
     if actions.is_empty() {
@@ -173,6 +174,9 @@ fn run_check(args: &CheckArgs) -> Result<bool, String> {
         if !skips.contains("config-policy") {
             policy::rust::check_rust(&root, &tracked, &mut reporter);
             policy::bun::check_bun(&tracked, &mut reporter);
+        }
+        if !skips.contains("workflows") {
+            policy::workflows::check_workflows(&root, &tracked, &mut reporter);
         }
         if !skips.contains("docs-references") {
             policy::docs::check_docs_references(&root, &mut reporter);

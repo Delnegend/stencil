@@ -22,7 +22,7 @@ pub struct Cli {
 /// Available top-level operations.
 #[derive(Debug, Subcommand)]
 pub enum Command {
-    /// Generate and sync managed files (README.md, LICENSE*, clippy.toml, .cargo/config.toml, Cargo.toml, bunfig.toml).
+    /// Generate and sync managed files (README.md, LICENSE*, clippy.toml, .cargo/config.toml, Cargo.toml, bunfig.toml, dependabot.yml, auto-merge.yml).
     Sync(SyncArgs),
 
     /// Verify all applicable repo standards without modifying files.
@@ -47,7 +47,7 @@ pub struct CheckArgs {
     #[arg(default_value = ".")]
     pub path: PathBuf,
 
-    /// Checks to skip: facade, config-policy, docs-references, emdash, yaml-extension, compose-filename.
+    /// Checks to skip: facade, config-policy, workflows, docs-references, emdash, yaml-extension, compose-filename.
     #[arg(long = "skip", value_name = "CHECK")]
     pub skip: Vec<String>,
 

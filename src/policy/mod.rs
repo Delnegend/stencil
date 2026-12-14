@@ -8,5 +8,7 @@ pub mod docs;
 pub mod emdash;
 /// Rust workspace and tooling policy.
 pub mod rust;
+/// GitHub Actions workflow and Dependabot policy.
+pub mod workflows;
 /// YAML filename extension policy.
 pub mod yaml;

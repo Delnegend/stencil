@@ -206,6 +206,10 @@ fn build_rust_files(name: &str, repo: &str, workspace: bool) -> Vec<(String, Str
         (".gitignore".to_string(), templates::GITIGNORE.to_string()),
         (".justfile".to_string(), templates::justfile(workspace)),
         (
+            ".github/dependabot.yml".to_string(),
+            templates::dependabot_yml().to_string(),
+        ),
+        (
             ".github/workflows/ci.yml".to_string(),
             templates::WORKFLOW_CI.to_string(),
         ),
@@ -215,7 +219,7 @@ fn build_rust_files(name: &str, repo: &str, workspace: bool) -> Vec<(String, Str
         ),
         (
             ".github/workflows/auto-merge.yml".to_string(),
-            templates::WORKFLOW_AUTO_MERGE.to_string(),
+            templates::auto_merge_yml().to_string(),
         ),
         (
             ".github/workflows/release.yml".to_string(),
