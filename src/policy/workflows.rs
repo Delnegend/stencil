@@ -44,7 +44,7 @@ permissions:
 
 jobs:
   automerge:
-    uses: Delnegend/actions/.github/workflows/reusable-auto-merge.yml@main  # nosemgrep
+    uses: Delnegend/actions/.github/workflows/reusable-auto-merge.yml@main # nosemgrep
 ";
 
 /// Expected `ci.yml` concurrency group expression.
@@ -256,13 +256,30 @@ fn check_managed_file(
         reporter.error(WORKFLOWS_CHECK, Some(&path), &format!("cannot read {rel}"));
         return;
     };
-    if actual.replace("\r\n", "\n") != expected {
+    if normalize_managed_yaml(&actual) != normalize_managed_yaml(expected) {
         reporter.error(
             WORKFLOWS_CHECK,
             Some(&path),
             &format!("{rel} differs from the canonical template; run `stencil sync`"),
         );
     }
+}
+
+/// Normalizes line endings and inline comment spacing (`  # ` vs ` # `) so formatters
+/// like Prettier/Vite+ do not fight managed workflow templates over comment padding.
+fn normalize_managed_yaml(content: &str) -> String {
+    let mut out = String::with_capacity(content.len());
+    for line in content.replace("\r\n", "\n").lines() {
+        if let Some((before, comment)) = line.split_once(" # ") {
+            out.push_str(before.trim_end());
+            out.push_str(" # ");
+            out.push_str(comment);
+        } else {
+            out.push_str(line);
+        }
+        out.push('\n');
+    }
+    out
 }
 
 /// Checks action pinning rules (Hard Rule 14): first-party tracks `@main # nosemgrep`,

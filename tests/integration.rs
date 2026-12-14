@@ -1418,6 +1418,18 @@ jobs:
         String::from_utf8_lossy(&after.stderr)
     );
 
+    // Two spaces before `# nosemgrep` remain accepted alongside Prettier's single space.
+    let two_space = std::fs::read_to_string(tmp.path().join(".github/workflows/auto-merge.yml"))
+        .unwrap()
+        .replace(" # nosemgrep", "  # nosemgrep");
+    write_file(tmp.path(), ".github/workflows/auto-merge.yml", &two_space);
+    let two_space_check = run_stencil(tmp.path(), &["check", "--skip", "facade,config-policy"]);
+    assert!(
+        two_space_check.status.success(),
+        "{}",
+        String::from_utf8_lossy(&two_space_check.stderr)
+    );
+
     // Forgejo+twin repos skip GitHub-only dependabot.yml and auto-merge.yml.
     let fj = setup_git_repo();
     write_file(fj.path(), ".forgejo/workflows/ci.yml", "name: Dispatch\n");
