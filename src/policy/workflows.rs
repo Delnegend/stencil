@@ -470,8 +470,31 @@ fn check_ci_contract(path: &Path, doc: &Value, reporter: &mut Reporter) {
     }
 }
 
-/// Enforces the `release.yml` contract (`gate`, shared `prepare`, and `ubuntu-slim` `publish`).
+/// Expected weekly release schedule cron expression (Sunday 00:00 UTC).
+const EXPECTED_RELEASE_CRON: &str = "0 0 * * 0";
+
+/// Enforces the `release.yml` contract (weekly cron, `gate`, shared `prepare`, and `ubuntu-slim` `publish`).
 fn check_release_contract(path: &Path, doc: &Value, reporter: &mut Reporter) {
+    let has_weekly_cron = doc
+        .get("on")
+        .and_then(|on| on.get("schedule"))
+        .and_then(Value::as_array)
+        .is_some_and(|entries| {
+            entries.iter().any(|entry| {
+                entry.get("cron").and_then(Value::as_str).map(str::trim)
+                    == Some(EXPECTED_RELEASE_CRON)
+            })
+        });
+    if !has_weekly_cron {
+        reporter.error(
+            WORKFLOWS_CHECK,
+            Some(path),
+            &format!(
+                "release.yml must declare `on.schedule` with weekly cron `{EXPECTED_RELEASE_CRON}`"
+            ),
+        );
+    }
+
     let Some(jobs) = doc.get("jobs").and_then(Value::as_object) else {
         reporter.error(WORKFLOWS_CHECK, Some(path), "release.yml has no jobs");
         return;

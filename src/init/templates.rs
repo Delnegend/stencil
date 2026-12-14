@@ -257,6 +257,8 @@ on:
         required: false
         type: boolean
         default: false
+  schedule:
+    - cron: '0 0 * * 0' # Weekly: Sunday 00:00 UTC
 
 concurrency:
   group: release-main
