@@ -1502,7 +1502,7 @@ jobs:
     assert!(stderr.contains("workflow_call"), "{stderr}");
     assert!(stderr.contains("workflow_dispatch"), "{stderr}");
     assert!(stderr.contains("concurrency.group"), "{stderr}");
-    assert!(stderr.contains("0 0 * * 0"), "{stderr}");
+    assert!(stderr.contains("0 0 1,15 * *"), "{stderr}");
     assert!(stderr.contains("`gate` job"), "{stderr}");
     assert!(stderr.contains("reusable-release-prepare.yml"), "{stderr}");
     assert!(stderr.contains("ubuntu-slim"), "{stderr}");

@@ -470,12 +470,12 @@ fn check_ci_contract(path: &Path, doc: &Value, reporter: &mut Reporter) {
     }
 }
 
-/// Expected weekly release schedule cron expression (Sunday 00:00 UTC).
-const EXPECTED_RELEASE_CRON: &str = "0 0 * * 0";
+/// Expected semi-monthly release schedule cron expression (1st and 15th 00:00 UTC).
+const EXPECTED_RELEASE_CRON: &str = "0 0 1,15 * *";
 
-/// Enforces the `release.yml` contract (weekly cron, `gate`, shared `prepare`, and `ubuntu-slim` `publish`).
+/// Enforces the `release.yml` contract (semi-monthly cron, `gate`, shared `prepare`, and `ubuntu-slim` `publish`).
 fn check_release_contract(path: &Path, doc: &Value, reporter: &mut Reporter) {
-    let has_weekly_cron = doc
+    let has_release_cron = doc
         .get("on")
         .and_then(|on| on.get("schedule"))
         .and_then(Value::as_array)
@@ -485,12 +485,12 @@ fn check_release_contract(path: &Path, doc: &Value, reporter: &mut Reporter) {
                     == Some(EXPECTED_RELEASE_CRON)
             })
         });
-    if !has_weekly_cron {
+    if !has_release_cron {
         reporter.error(
             WORKFLOWS_CHECK,
             Some(path),
             &format!(
-                "release.yml must declare `on.schedule` with weekly cron `{EXPECTED_RELEASE_CRON}`"
+                "release.yml must declare `on.schedule` with semi-monthly cron `{EXPECTED_RELEASE_CRON}`"
             ),
         );
     }
