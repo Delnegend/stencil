@@ -42,34 +42,15 @@ jobs:
     name: Build Linux x86_64 binary
     needs: prepare
     if: needs.prepare.outputs.skip != 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ needs.prepare.outputs.ref }}
-
-      - name: Install musl linker
-        shell: bash
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends musl-tools
-
-      - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
-        with:
-          targets: x86_64-unknown-linux-musl
-
-      - name: Build executable
-        shell: bash
-        run: cargo build --release --locked --target x86_64-unknown-linux-musl
-
-      - name: Package executable
-        uses: Delnegend/actions/package-artifact@main  # nosemgrep
-        with:
-          name: stencil
-          version: ${{ needs.prepare.outputs.version }}
-          target: x86_64-unknown-linux-musl
-          source: target/x86_64-unknown-linux-musl/release/stencil
-          extra: LICENSE-MIT LICENSE-APACHE
+    uses: Delnegend/actions/.github/workflows/reusable-rust-build.yml@main  # nosemgrep
+    permissions:
+      contents: read
+    with:
+      ref: ${{ needs.prepare.outputs.ref }}
+      version: ${{ needs.prepare.outputs.version }}
+      name: stencil
+      target: x86_64-unknown-linux-musl
+      extra: LICENSE-MIT LICENSE-APACHE
 
   publish:
     name: Publish Consolidated Release
