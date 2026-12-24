@@ -25,7 +25,7 @@ runs:
         if ! command -v stencil >/dev/null 2>&1; then
           bin_dir="${RUNNER_TEMP:-/tmp}/stencil-bin"
           mkdir -p "$bin_dir"
-          if [ "$(uname -s)" = "Linux" ] && [ "$(uname -m)" = "x86_64" ]; then
+          if [ "${GITHUB_REPOSITORY:-}" != "Delnegend/stencil" ] && [ "$(uname -s)" = "Linux" ] && [ "$(uname -m)" = "x86_64" ]; then
             latest_url="$(curl -fsSLI --retry 3 --retry-delay 2 -o /dev/null -w '%{url_effective}' https://github.com/Delnegend/stencil/releases/latest || true)"
             tag="${latest_url##*/}"
             version="${tag#v}"
@@ -41,8 +41,12 @@ runs:
             fi
           fi
           if ! command -v stencil >/dev/null 2>&1 && command -v cargo >/dev/null 2>&1; then
-            cargo build --release --locked --manifest-path "$ACTION_PATH/Cargo.toml"
-            export PATH="$ACTION_PATH/target/release:$PATH"
+            manifest="$ACTION_PATH/Cargo.toml"
+            if [ "${GITHUB_REPOSITORY:-}" = "Delnegend/stencil" ] && [ -f "$INPUT_PATH/Cargo.toml" ]; then
+              manifest="$INPUT_PATH/Cargo.toml"
+            fi
+            cargo build --release --locked --manifest-path "$manifest" --target-dir "$bin_dir/target"
+            export PATH="$bin_dir/target/release:$PATH"
           fi
         fi
 
