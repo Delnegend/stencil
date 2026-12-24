@@ -51,7 +51,7 @@ jobs:
       version: ${{ needs.prepare.outputs.version }}
       name: stencil
       target: x86_64-unknown-linux-musl
-      extra: LICENSE-MIT LICENSE-APACHE
+      extra: LICENSE
 
   publish:
     name: Publish Consolidated Release

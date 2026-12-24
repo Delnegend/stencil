@@ -33,36 +33,33 @@ pub fn files_to_generate(cfg: &Config, year: i32) -> BTreeMap<String, String> {
     let mut files = BTreeMap::new();
     files.insert("README.md".to_string(), template::build_readme(cfg));
 
-    if let LicenseSelection::BuiltIn(types) = &cfg.license.selection {
-        let has_mit = types.iter().any(|t| t == "MIT");
-        let has_apache = types.iter().any(|t| t == "APACHE-2.0");
-        if has_mit && has_apache {
+    if let LicenseSelection::BuiltIn(raw_types) = &cfg.license.selection {
+        let types = template::builtin_license_types(raw_types);
+        if let Some(fname) = template::builtin_license_filename(cfg, &types) {
             files.insert(
-                "LICENSE-MIT".to_string(),
-                template::build_license_mit(cfg, year),
+                fname.to_string(),
+                template::build_license_combined(cfg, &types, year),
             );
-            files.insert(
-                "LICENSE-APACHE".to_string(),
-                template::build_license_apache(cfg, year),
-            );
-        } else if has_apache {
-            let fname = if cfg.license.filename.is_empty() {
-                "LICENSE-APACHE".to_string()
-            } else {
-                cfg.license.filename.clone()
-            };
-            files.insert(fname, template::build_license_apache(cfg, year));
-        } else if has_mit {
-            let fname = if cfg.license.filename.is_empty() {
-                "LICENSE-MIT".to_string()
-            } else {
-                cfg.license.filename.clone()
-            };
-            files.insert(fname, template::build_license_mit(cfg, year));
         }
     }
 
     files
+}
+
+/// Returns legacy split license filenames replaced by a combined license file.
+fn obsolete_license_files(cfg: &Config) -> Vec<&'static str> {
+    let LicenseSelection::BuiltIn(raw_types) = &cfg.license.selection else {
+        return Vec::new();
+    };
+    let types = template::builtin_license_types(raw_types);
+    if types.len() <= 1 {
+        return Vec::new();
+    }
+    let target = template::builtin_license_filename(cfg, &types);
+    ["LICENSE-MIT", "LICENSE-APACHE"]
+        .into_iter()
+        .filter(|legacy| !target.is_some_and(|name| name.eq_ignore_ascii_case(legacy)))
+        .collect()
 }
 
 /// Checks the custom license input without including it among generated outputs.
@@ -120,6 +117,7 @@ pub fn sync_facade_file(facade_file: &Path, cfg: &Config) -> Result<Vec<String>,
         .ok_or_else(|| format!("'{}' has no parent directory", facade_file.display()))?;
     let year = template::current_utc_year();
     let expected = files_to_generate(cfg, year);
+    let obsolete = obsolete_license_files(cfg);
 
     for name in expected.keys() {
         let dest = out_dir.join(name);
@@ -142,6 +140,27 @@ pub fn sync_facade_file(facade_file: &Path, cfg: &Config) -> Result<Vec<String>,
         }
     }
 
+    for name in &obsolete {
+        let dest = out_dir.join(name);
+        match std::fs::symlink_metadata(&dest) {
+            Ok(metadata) if metadata.file_type().is_symlink() => {
+                return Err(format!(
+                    "obsolete license file '{}' is a symlink",
+                    dest.display()
+                ));
+            }
+            Ok(metadata) if !metadata.is_file() => {
+                return Err(format!(
+                    "obsolete license file '{}' is not a regular file",
+                    dest.display()
+                ));
+            }
+            Ok(_) => {}
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => return Err(format!("cannot inspect '{}': {err}", dest.display())),
+        }
+    }
+
     let mut written = Vec::new();
     for (name, content) in expected {
         let dest = out_dir.join(&name);
@@ -149,6 +168,14 @@ pub fn sync_facade_file(facade_file: &Path, cfg: &Config) -> Result<Vec<String>,
         if !unchanged {
             write_generated_file(&dest, content.as_bytes())?;
             written.push(name);
+        }
+    }
+    for name in obsolete {
+        let dest = out_dir.join(name);
+        if std::fs::symlink_metadata(&dest).is_ok() {
+            std::fs::remove_file(&dest)
+                .map_err(|err| format!("failed to remove '{}': {err}", dest.display()))?;
+            written.push(format!("{name} (removed)"));
         }
     }
     Ok(written)
@@ -269,6 +296,23 @@ pub fn check_facade_file(facade_file: &Path, reporter: &mut Reporter) {
                         .to_string_lossy()
                 ),
             ),
+        }
+    }
+
+    for name in obsolete_license_files(&cfg) {
+        let dest = out_dir.join(name);
+        if std::fs::symlink_metadata(&dest).is_ok() {
+            reporter.error(
+                "facade",
+                Some(&dest),
+                &format!(
+                    "obsolete split license file for {} (run `stencil sync`)",
+                    facade_file
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                ),
+            );
         }
     }
 }

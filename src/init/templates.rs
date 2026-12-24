@@ -314,7 +314,7 @@ jobs:
           version: ${{ needs.prepare.outputs.version }}
           target: x86_64-unknown-linux-musl
           source: target/x86_64-unknown-linux-musl/release/{{NAME}}
-          extra: LICENSE-MIT LICENSE-APACHE
+          extra: LICENSE
 
   publish:
     name: Publish Consolidated Release

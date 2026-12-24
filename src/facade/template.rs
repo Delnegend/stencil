@@ -357,33 +357,26 @@ fn build_badges(cfg: &Config) -> Vec<String> {
         ));
     }
     if cfg.badges.license
-        && let LicenseSelection::BuiltIn(types) = &cfg.license.selection
+        && let LicenseSelection::BuiltIn(raw_types) = &cfg.license.selection
     {
-        let has_mit = types.iter().any(|t| t == "MIT");
-        let has_apache = types.iter().any(|t| t == "APACHE-2.0");
-        if has_mit && has_apache {
-            badges.push(
-                "[![License](https://badgers.space/badge/license/MIT%20%7C%20Apache-2.0/007ec6?corner_radius=0)](LICENSE-MIT)"
-                    .to_string(),
-            );
-        } else if has_apache {
-            let filename = if cfg.license.filename.is_empty() {
-                "LICENSE-APACHE"
+        let types = builtin_license_types(raw_types);
+        if let Some(filename) = builtin_license_filename(cfg, &types) {
+            let has_mit = types.contains(&"MIT");
+            let has_apache = types.contains(&"APACHE-2.0");
+            let badge_license = if has_mit && has_apache {
+                Some("MIT%20%7C%20Apache-2.0")
+            } else if has_apache {
+                Some("Apache-2.0")
+            } else if has_mit {
+                Some("MIT")
             } else {
-                cfg.license.filename.as_str()
+                None
             };
-            badges.push(format!(
-                "[![License](https://badgers.space/badge/license/Apache-2.0/007ec6?corner_radius=0)]({filename})"
-            ));
-        } else if has_mit {
-            let filename = if cfg.license.filename.is_empty() {
-                "LICENSE-MIT"
-            } else {
-                cfg.license.filename.as_str()
-            };
-            badges.push(format!(
-                "[![License](https://badgers.space/badge/license/MIT/007ec6?corner_radius=0)]({filename})"
-            ));
+            if let Some(badge_license) = badge_license {
+                badges.push(format!(
+                    "[![License](https://badgers.space/badge/license/{badge_license}/007ec6?corner_radius=0)]({filename})"
+                ));
+            }
         }
     }
     for custom in &cfg.badges.custom {
@@ -499,7 +492,7 @@ fn write_license_section(out: &mut String, cfg: &Config) {
         out.push_str(cfg.license.text.trim());
         return;
     }
-    let types = match &cfg.license.selection {
+    let raw_types = match &cfg.license.selection {
         LicenseSelection::Unlicensed => {
             out.push_str("UNLICENSED: internal lab tool.");
             write_license_note(out, cfg);
@@ -514,30 +507,66 @@ fn write_license_section(out: &mut String, cfg: &Config) {
         }
         LicenseSelection::BuiltIn(types) => types,
     };
-    let has_mit = types.iter().any(|t| t == "MIT");
-    let has_apache = types.iter().any(|t| t == "APACHE-2.0");
-    let lic_text = if has_mit && has_apache {
-        "Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option."
-            .to_string()
-    } else if has_apache {
-        let filename = if cfg.license.filename.is_empty() {
-            "LICENSE-APACHE"
+    let types = builtin_license_types(raw_types);
+    let has_mit = types.contains(&"MIT");
+    let has_apache = types.contains(&"APACHE-2.0");
+    let lic_text = builtin_license_filename(cfg, &types).map_or_else(String::new, |filename| {
+        if has_mit && has_apache {
+            format!("Dual-licensed under [MIT or Apache-2.0]({filename}), at your option.")
+        } else if has_apache {
+            format!("[Apache-2.0]({filename})")
+        } else if has_mit {
+            format!("[MIT]({filename})")
         } else {
-            cfg.license.filename.as_str()
-        };
-        format!("[Apache-2.0]({filename})")
-    } else if has_mit {
-        let filename = if cfg.license.filename.is_empty() {
-            "LICENSE-MIT"
-        } else {
-            cfg.license.filename.as_str()
-        };
-        format!("[MIT]({filename})")
-    } else {
-        String::new()
-    };
+            String::new()
+        }
+    });
     out.push_str(&lic_text);
     write_license_note(out, cfg);
+}
+
+/// Deduplicates configured built-in license identifiers while preserving order.
+#[must_use]
+pub fn builtin_license_types(raw_types: &[String]) -> Vec<&str> {
+    let mut unique = Vec::new();
+    for raw in raw_types {
+        let name = raw.as_str();
+        if !unique.contains(&name) {
+            unique.push(name);
+        }
+    }
+    unique
+}
+
+/// Resolves the output filename for built-in licenses.
+#[must_use]
+pub fn builtin_license_filename<'a>(cfg: &'a Config, types: &[&str]) -> Option<&'a str> {
+    if types.is_empty() {
+        return None;
+    }
+    if !cfg.license.filename.is_empty() {
+        return Some(cfg.license.filename.as_str());
+    }
+    match types {
+        ["APACHE-2.0"] => Some("LICENSE-APACHE"),
+        ["MIT"] => Some("LICENSE-MIT"),
+        [_, ..] => Some("LICENSE"),
+        [] => None,
+    }
+}
+
+/// Renders one or more built-in licenses concatenated into a single document.
+#[must_use]
+pub fn build_license_combined(cfg: &Config, types: &[&str], year: i32) -> String {
+    let mut parts = Vec::new();
+    for &license_type in types {
+        match license_type {
+            "MIT" => parts.push(build_license_mit(cfg, year)),
+            "APACHE-2.0" => parts.push(build_license_apache(cfg, year)),
+            _ => {}
+        }
+    }
+    parts.join("\n---\n\n")
 }
 
 /// Appends an optional notice after the default license description.

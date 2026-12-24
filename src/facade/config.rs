@@ -335,7 +335,7 @@ pub struct LicenseConfig {
     pub text: String,
     /// Optional note appended to the README license section.
     pub note: String,
-    /// Optional output filename for a single license.
+    /// Optional output filename for built-in licenses.
     pub filename: String,
 }
 

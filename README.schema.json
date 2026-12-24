@@ -307,7 +307,7 @@
         "filename": {
           "type": "string",
           "pattern": "^(?!\\.{1,2}$)(?![Rr][Ee][Aa][Dd][Mm][Ee]\\.(?:[Mm][Dd]|[Yy][Mm][Ll]|[Yy][Aa][Mm][Ll])$)[^/\\\\:]*$",
-          "description": "Plain filename for a single license, excluding README.md, README.yml and README.yaml (e.g. LICENSE or LICENSE-MIT)"
+          "description": "Plain filename for built-in licenses, excluding README.md, README.yml and README.yaml (defaults to LICENSE for multiple licenses, or LICENSE-MIT / LICENSE-APACHE for a single license)"
         }
       },
       "if": {

@@ -245,11 +245,11 @@ fn build_rust_files(name: &str, repo: &str, workspace: bool) -> Vec<(String, Str
 /// Rejects unsafe destinations and existing files unless overwriting is enabled.
 fn check_destinations(root: &Path, files: &[(String, String)], force: bool) -> Result<(), String> {
     let mut existing = Vec::new();
-    for rel in files.iter().map(|(rel, _)| rel.as_str()).chain([
-        "README.md",
-        "LICENSE-MIT",
-        "LICENSE-APACHE",
-    ]) {
+    for rel in files
+        .iter()
+        .map(|(rel, _)| rel.as_str())
+        .chain(["README.md", "LICENSE"])
+    {
         let mut path = root.to_path_buf();
         let mut components = Path::new(rel).components().peekable();
         while let Some(component) = components.next() {

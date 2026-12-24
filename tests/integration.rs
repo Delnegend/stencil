@@ -438,8 +438,16 @@ fn facade_sync_and_check_roundtrip() {
         String::from_utf8_lossy(&sync.stderr)
     );
     assert!(tmp.path().join("README.md").is_file());
-    assert!(tmp.path().join("LICENSE-MIT").is_file());
-    assert!(tmp.path().join("LICENSE-APACHE").is_file());
+    assert!(tmp.path().join("LICENSE").is_file());
+    assert!(!tmp.path().join("LICENSE-MIT").exists());
+    assert!(!tmp.path().join("LICENSE-APACHE").exists());
+    let combined = std::fs::read_to_string(tmp.path().join("LICENSE")).unwrap();
+    assert!(combined.contains("MIT License"));
+    assert!(combined.contains("Apache License"));
+    assert!(combined.contains("\n---\n\n"));
+    let readme = std::fs::read_to_string(tmp.path().join("README.md")).unwrap();
+    assert!(readme.contains("](LICENSE)"));
+    assert!(readme.contains("Dual-licensed under [MIT or Apache-2.0](LICENSE), at your option."));
 
     git(tmp.path(), &["add", "-A"]);
 
@@ -889,7 +897,7 @@ fn init_rust_single_crate_and_workspace_pass_stencil_check() {
 /// Protects generated files and rejects invalid project names during initialization.
 #[test]
 fn init_protects_generated_files_and_rejects_invalid_names() {
-    for file in ["README.md", "LICENSE-MIT", "LICENSE-APACHE"] {
+    for file in ["README.md", "LICENSE"] {
         let tmp = TempDir::new().unwrap();
         write_file(tmp.path(), file, "keep me\n");
         let out = run_stencil(tmp.path(), &["init", "rust", ".", "--name", "demo"]);
@@ -985,6 +993,7 @@ fn facade_custom_license_roundtrip() {
         std::fs::read(root.join("COPYING (local).txt")).unwrap(),
         license.as_bytes()
     );
+    assert!(!root.join("LICENSE").exists());
     assert!(!root.join("LICENSE-MIT").exists());
     assert!(!root.join("LICENSE-APACHE").exists());
     let readme = std::fs::read_to_string(root.join("README.md")).unwrap();
@@ -1174,11 +1183,7 @@ fn facade_rejects_symlinked_output() {
     let outside = TempDir::new().unwrap();
     write_file(outside.path(), "license", "keep me\n");
     write_file(tmp.path(), "README.yml", sample_readme_yml());
-    symlink(
-        outside.path().join("license"),
-        tmp.path().join("LICENSE-MIT"),
-    )
-    .unwrap();
+    symlink(outside.path().join("license"), tmp.path().join("LICENSE")).unwrap();
     let out = run_stencil(tmp.path(), &["sync"]);
     assert!(!out.status.success());
     assert_eq!(
@@ -1209,6 +1214,54 @@ fn facade_multiple_holders_and_custom_apache_badge() {
     assert!(license.contains("Alice Example") && license.contains("Bob Example"));
     let readme = std::fs::read_to_string(tmp.path().join("README.md")).unwrap();
     assert!(readme.contains("](COPYING-APACHE)"));
+}
+
+/// Combines multiple built-in licenses into one LICENSE file and cleans up legacy split files.
+#[test]
+fn facade_multi_license_combines_and_cleans_split_files() {
+    let tmp = setup_git_repo();
+    write_file(tmp.path(), "README.yml", sample_readme_yml());
+    write_file(tmp.path(), "docs/architecture.md", "# Arch\n");
+    write_file(tmp.path(), "docs/development.md", "# Dev\n");
+    write_file(tmp.path(), "docs/deployment.md", "# Deploy\n");
+    write_file(tmp.path(), "LICENSE-MIT", "old mit\n");
+    write_file(tmp.path(), "LICENSE-APACHE", "old apache\n");
+
+    let before = run_stencil(tmp.path(), &["check"]);
+    assert!(!before.status.success());
+    let stderr = String::from_utf8_lossy(&before.stderr);
+    assert!(stderr.contains("LICENSE-MIT"), "{stderr}");
+    assert!(stderr.contains("LICENSE-APACHE"), "{stderr}");
+
+    let sync = run_stencil(tmp.path(), &["sync"]);
+    assert!(
+        sync.status.success(),
+        "{}",
+        String::from_utf8_lossy(&sync.stderr)
+    );
+    assert!(tmp.path().join("LICENSE").is_file());
+    assert!(!tmp.path().join("LICENSE-MIT").exists());
+    assert!(!tmp.path().join("LICENSE-APACHE").exists());
+    let combined = std::fs::read_to_string(tmp.path().join("LICENSE")).unwrap();
+    let mit_pos = combined.find("MIT License").unwrap();
+    let apache_pos = combined.find("Apache License").unwrap();
+    assert!(mit_pos < apache_pos);
+
+    git(tmp.path(), &["add", "-A"]);
+    let check = run_stencil(tmp.path(), &["check"]);
+    assert!(
+        check.status.success(),
+        "{}",
+        String::from_utf8_lossy(&check.stderr)
+    );
+
+    // Custom filename override works for multiple licenses too.
+    let custom_name = format!("{}  filename: COPYING\n", sample_readme_yml());
+    write_file(tmp.path(), "README.yml", &custom_name);
+    assert!(run_stencil(tmp.path(), &["sync"]).status.success());
+    assert!(tmp.path().join("COPYING").is_file());
+    let readme = std::fs::read_to_string(tmp.path().join("README.md")).unwrap();
+    assert!(readme.contains("Dual-licensed under [MIT or Apache-2.0](COPYING), at your option."));
 }
 
 /// Preserves inline TOML and forbid-level lint priorities during synchronization.
