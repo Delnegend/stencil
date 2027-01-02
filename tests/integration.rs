@@ -1648,3 +1648,38 @@ jobs:
         String::from_utf8_lossy(&ok.stderr)
     );
 }
+
+/// Keeps an earlier copyright year valid and rejects a future one.
+#[test]
+fn facade_accepts_earlier_license_year() {
+    let tmp = setup_git_repo();
+    write_file(tmp.path(), "README.yml", sample_readme_yml());
+    assert!(run_stencil(tmp.path(), &["sync"]).status.success());
+    let path = tmp.path().join("LICENSE");
+    let generated = std::fs::read_to_string(&path).unwrap();
+    let year: i32 = generated
+        .split_once("Copyright (c) ")
+        .and_then(|(_, rest)| rest.get(..4))
+        .and_then(|digits| digits.parse().ok())
+        .unwrap();
+    let with_year = |other: i32| generated.replace(&year.to_string(), &other.to_string());
+    let check = || {
+        git(tmp.path(), &["add", "-A"]);
+        run_stencil(tmp.path(), &["check", "--skip", "docs-references,emdash"])
+    };
+
+    let past = with_year(year - 3);
+    assert_ne!(past, generated);
+    write_file(tmp.path(), "LICENSE", &past);
+    let out = check();
+    assert!(
+        !String::from_utf8_lossy(&out.stderr).contains("LICENSE"),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(run_stencil(tmp.path(), &["sync"]).status.success());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), past);
+
+    write_file(tmp.path(), "LICENSE", &with_year(year + 1));
+    assert!(String::from_utf8_lossy(&check().stderr).contains("LICENSE"));
+}

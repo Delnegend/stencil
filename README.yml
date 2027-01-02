@@ -25,7 +25,7 @@ quick_start: |
   ```
 
 highlights:
-  - "**One source of truth**: Generates `README.md` and `LICENSE*` from `README.yml` with strict schema validation and automatic UTC year stamping."
+  - "**One source of truth**: Generates `README.md` and `LICENSE*` from `README.yml` with strict schema validation. New license files get the current UTC year; an existing earlier year is kept."
   - "**Comment-preserving config sync**: Syncs `clippy.toml`, `.cargo/config.toml`, `Cargo.toml` lints/release profile, and `bunfig.toml` quarantine in place via `toml_edit`."
   - "**One local and CI check**: Catches facade drift, Rust/Bun config violations, unlinked `docs/*.md` files, and em dashes before you push."
   - "**Day-0 Rust scaffolding**: `stencil init rust` creates a ready-to-check single-crate or workspace repo wired to `Delnegend/actions`."

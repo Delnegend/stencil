@@ -13,6 +13,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::facade::config::{Config, LicenseSelection};
 use crate::report::Reporter;
 
+/// Oldest copyright year accepted in an existing license file.
+const FIRST_LICENSE_YEAR: i32 = 2000;
+
 /// Finds a facade configuration in a directory, preferring `README.yml`.
 #[must_use]
 pub fn find_facade_file(dir: &Path) -> Option<PathBuf> {
@@ -44,6 +47,30 @@ pub fn files_to_generate(cfg: &Config, year: i32) -> BTreeMap<String, String> {
     }
 
     files
+}
+
+/// Builds the expected files for `out_dir`, keeping an earlier copyright year.
+///
+/// A file that matches the output for a past year stays valid, so that a new
+/// year alone never makes generated files outdated.
+fn expected_files(cfg: &Config, out_dir: &Path) -> BTreeMap<String, String> {
+    let year = template::current_utc_year();
+    let mut expected = files_to_generate(cfg, year);
+    for (name, content) in &mut expected {
+        let Ok(existing) = std::fs::read_to_string(out_dir.join(name)) else {
+            continue;
+        };
+        if existing == *content {
+            continue;
+        }
+        if (FIRST_LICENSE_YEAR..year)
+            .rev()
+            .any(|past| files_to_generate(cfg, past).get(name) == Some(&existing))
+        {
+            *content = existing;
+        }
+    }
+    expected
 }
 
 /// Returns legacy split license filenames replaced by a combined license file.
@@ -115,8 +142,7 @@ pub fn sync_facade_file(facade_file: &Path, cfg: &Config) -> Result<Vec<String>,
     let out_dir = facade_file
         .parent()
         .ok_or_else(|| format!("'{}' has no parent directory", facade_file.display()))?;
-    let year = template::current_utc_year();
-    let expected = files_to_generate(cfg, year);
+    let expected = expected_files(cfg, out_dir);
     let obsolete = obsolete_license_files(cfg);
 
     for name in expected.keys() {
@@ -258,8 +284,7 @@ pub fn check_facade_file(facade_file: &Path, reporter: &mut Reporter) {
         reporter.error("facade", Some(facade_file), &err);
         return;
     }
-    let year = template::current_utc_year();
-    let expected = files_to_generate(&cfg, year);
+    let expected = expected_files(&cfg, out_dir);
 
     for (name, content) in expected {
         let dest = out_dir.join(&name);
